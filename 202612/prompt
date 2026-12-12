@@ -1,0 +1,164 @@
+Build a standalone RAG evaluation tool for the existing company application in this workspace.
+
+The tool must use Python and Playwright to open a real browser, submit test questions through the application’s existing chat interface, capture the actual answers and retrieved contexts, print each completed conversation to PDF, and evaluate the results using four Ragas metrics.
+
+1. Keep the evaluation tool independent
+
+- Place all evaluation code in a separate rag_evaluation/ directory.
+- Use a separate virtual environment, dependency file, configuration, and results directory.
+- Do not modify the application’s business logic, prompts, database schema, dependencies, or model settings.
+- Do not import or directly invoke the application’s internal RAG functions.
+- The application will run separately. The evaluator accesses it through a configurable URL.
+- First inspect the project documentation, existing frontend, and network/API contracts. Do not assume particular element IDs, endpoints, or response fields.
+
+2. Test inputs
+
+I will provide:
+- The application URL.
+- Source PDFs, or the existing knowledge-base scope to test.
+- An Excel file containing questions and reference answers.
+
+Support these logical fields, with configurable mappings to the actual Excel column names:
+- question_id: unique identifier.
+- question_type: question category.
+- question: the test question.
+- reference: the reference answer.
+- source_file: the associated source document, where applicable.
+
+Validate required fields, duplicate IDs, and source file paths.
+
+Reference answers must remain exclusively in the evaluation tool. Never append them to questions or upload them into the application’s knowledge base.
+
+3. Automate the existing frontend
+
+Use Python Playwright.
+
+- Launch a visible Chromium browser by default, with an optional --headless flag.
+- Use an isolated browser context so evaluation does not interfere with my normal conversations.
+- If authentication is required, allow me to log in manually and then continue.
+- If the application supports file uploads, upload the test PDFs through its existing controls and wait for indexing to finish.
+- If it uses an existing knowledge base, support skipping uploads and record the selected test scope.
+- Read each question from Excel, enter it into the actual chat input, and click the existing send button.
+- Wait for the completed answer using the relevant network response and UI completion state. Do not rely on a fixed sleep.
+- Verify that the captured answer is displayed in the frontend.
+- Default to independent single-turn tests: clear the previous conversation or start a new conversation using existing application controls, while retaining access to the required documents or knowledge base.
+- Centralize page selectors and application-specific behavior in an adapter module.
+
+4. Capture answers and actual retrieved contexts
+
+Before clicking Send, listen for the request and response associated with that specific question. Match them carefully to avoid capturing unrelated traffic.
+
+For each test case, save:
+- question_id.
+- question_type.
+- user_input.
+- reference.
+- response.
+- retrieved_contexts: the actual context chunks supplied to the generation model, preserving their full text and original order.
+- Available source metadata, such as filename, page number, chunk identifier, and retrieval similarity.
+- Request latency, capture timestamp, and status.
+
+Inspect the application’s real response structure and implement field mappings. Do not assume fields named answer or sources exist.
+
+If actual retrieved contexts are unavailable through existing responses, displayed source information, or an existing authorized interface:
+- Explain exactly what information is missing.
+- Do not substitute the entire PDF, independently retrieved chunks, or the generated answer for retrieved_contexts.
+- Mark affected metrics as unavailable.
+- Describe the minimum additional data exposure needed to evaluate all four metrics.
+- Propose any necessary application changes without implementing them automatically.
+
+5. Print each completed interaction to PDF
+
+Use Print to PDF instead of screenshots.
+
+Save each file as pdf/<question_id>.pdf.
+
+- Capture the actual completed frontend DOM and its necessary styles.
+- Expand source references in the printing copy.
+- Remove fixed-height and scrolling constraints so long answers and references print across pages without clipping.
+- Preserve the actual question, answer, and displayed sources.
+- Do not add reference answers to the frontend evidence.
+- Use a separate background Chromium instance and page.pdf() for unattended PDF generation.
+- Remove scripts from the printing copy so it cannot submit another chat request.
+- Apply print adjustments only to the captured copy, without changing the application.
+- Save the structured answer before generating the PDF.
+- Preserve the page snapshot so a failed PDF can be regenerated without asking the application again.
+
+6. Evaluate using Ragas
+
+Use the actual Ragas implementations. Check the installed version’s supported APIs and pin the dependency version.
+
+Calculate:
+- Faithfulness.
+- Context Precision, using the reference-based variant when reference answers are available.
+- Response Relevancy / Answer Relevancy.
+- Context Recall.
+
+Use the correct inputs for each metric:
+- Faithfulness: user_input, response, retrieved_contexts.
+- Reference-based Context Precision: user_input, reference, retrieved_contexts.
+- Response Relevancy: user_input, response.
+- Context Recall: user_input, reference, retrieved_contexts.
+
+Configure the evaluation judge LLM and evaluation embedding model independently from the application:
+- Support a configurable company-approved judge service, model, base URL, and API key.
+- Support local embeddings appropriate for the dataset’s language.
+- Read credentials from environment variables or the evaluator’s own .env file.
+- Never write credentials to source code, logs, or reports.
+- Record the application model and evaluation model separately when that information is available.
+
+7. Separate collection, scoring, and reporting
+
+Provide these CLI commands:
+- validate: validate inputs and configuration without paid model calls.
+- collect: operate the frontend and capture answers, contexts, and PDFs.
+- score: evaluate previously collected data without operating the application.
+- report: regenerate reports offline.
+- run: execute collection, scoring, and reporting in sequence.
+
+Support:
+- Running a small subset.
+- Selecting question IDs.
+- Resuming interrupted runs.
+- Explicitly retrying failures.
+
+Checkpoint each collected answer and each completed metric immediately. Skip completed work by default so resuming does not repeat successful answer or scoring requests.
+
+Create a separate results/<run_id>/ directory for every run, containing:
+- manifest.json: timestamps, input hashes, test scope, and available model/version metadata.
+- samples.jsonl: questions, references, actual responses, retrieved contexts, and collection status.
+- scores.jsonl: per-question metric scores, statuses, and error details.
+- pdf/: per-question frontend PDFs.
+- pages/: captured page snapshots for PDF regeneration.
+- results.csv: per-question results.
+- summary.json: aggregate and category-level results.
+- report.html: a local report linking to PDFs and showing the retrieved evidence.
+
+Do not convert errors, timeouts, unavailable contexts, or non-finite scores into zero. Preserve explicit statuses and report both valid-score counts and total sample counts.
+
+Report each metric separately rather than averaging all four into one overall quality score.
+
+Group results by question_type. Treat unanswerable questions separately because correct refusals may receive low relevancy scores. Flag numerical questions for answer-correctness review; these four metrics do not fully establish factual or numerical correctness.
+
+8. Deliverables and verification
+
+Deliver:
+- Complete standalone implementation.
+- Dependencies and configuration examples.
+- Application adapter documentation.
+- Installation, execution, subset-testing, and resume commands.
+- A clear README.
+
+First perform input validation and appropriate tests without paid model calls. Then verify the real workflow using a small representative subset.
+
+Verify:
+- Questions are submitted through the actual frontend.
+- Responses match the correct questions.
+- Retrieved contexts preserve their original order.
+- PDFs contain complete answers and references without clipping.
+- Failures are recorded accurately.
+- Resuming skips completed work.
+
+Clearly distinguish mocked tests from real end-to-end verification. Do not claim a step passed unless it was actually executed successfully.
+
+If required information is missing, list the essential missing items together and continue implementing everything that does not depend on them.
