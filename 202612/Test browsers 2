@@ -1,0 +1,42 @@
+from playwright.async_api import async_playwright
+import asyncio
+
+
+async def main():
+
+    async with async_playwright() as playwright:
+
+        context = await playwright.chromium.launch_persistent_context(
+            user_data_dir="./browser_profile",
+            channel="chrome",
+            headless=False
+        )
+
+        try:
+            page = await context.new_page()
+
+            # Open Django Admin
+            await page.goto("http://127.0.0.1:8000/admin/")
+
+            # Wait for manual login
+            await asyncio.to_thread(
+                input,
+                "Please complete admin login and press Enter..."
+            )
+
+            # Open Agentic AI
+            await page.goto("http://127.0.0.1:8000/")
+
+            print("Current URL:", page.url)
+            print("Page title:", await page.title())
+
+            await asyncio.to_thread(
+                input,
+                "Press Enter to close the browser..."
+            )
+
+        finally:
+            await context.close()
+
+
+asyncio.run(main())
