@@ -1,0 +1,102 @@
+import os
+import sys
+import uuid
+import hashlib
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.append(str(ROOT_DIR))
+from chat.helpers.jwt_token import get_jwt_token
+
+import requests
+
+import time
+
+start = time.perf_counter()
+
+from dotenv import load_dotenv
+load_dotenv()
+
+base_url = os.getenv("AI_GATEWAY_BASE_URL")
+user_id = os.getenv("USER_ID")
+"""
+LLM_MODE_CONFIG = {
+    "quick": {"model": "gpt-5.6-luna"},
+    "thinking": {"model": "gpt-5.6-terra"},
+    "deep_thinking": {"model": "gpt-5.6-sol"},
+}
+"""
+model = "gpt-5.6-luna"
+safe_max_tokens = 1000
+timeout = 60
+gateway_stream = False
+system_prompt = "You are a RAG Evaluator and help review content"
+user_prompt = "What is RAG?"
+
+if not base_url or not user_id:
+    raise ValueError("Missing required environment variables: AI_GATEWAY_BASE_URL or USER_ID")
+
+
+#print(resp.status_code)
+#print(resp.text)
+
+def eva_call_llm(
+    system_prompt: str,
+    user_prompt: str,
+    model: str = model,
+    safe_max_tokens: int = safe_max_tokens,
+    timeout: int = timeout,
+    gateway_stream: bool = gateway_stream,
+) -> dict:
+    endpoint = f"{base_url}/{user_id}/azure/{model.lower()}/chat/completions"
+
+    resolved_token = get_jwt_token()
+    correlation_id = str(uuid.uuid4())
+    usersession_id = hashlib.sha256((user_id or "anon").encode("utf-8")).hexdigest()
+    headers = {
+        "Authorization": f"Bearer {resolved_token}",
+        "Content-Type": "application/json",
+        "Token_Type": "SESSION_TOKEN",
+        "x-correlation-id": correlation_id,
+        "x-usersession-id": usersession_id,
+    }
+
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    data = {
+        "model": model,
+        "messages": messages,
+        "max_completion_tokens": safe_max_tokens,
+        "user": user_id
+    }
+
+    resp = requests.post(
+        endpoint,
+        headers=headers,
+        json=data,
+        timeout=timeout,
+        stream=gateway_stream,
+        allow_redirects=False,
+    )
+
+    result = resp.json()
+    evaluation_result = {
+        "answer": result["choices"][0]["message"]["content"],
+        "model": result["model"],
+        "finish_reason": result["choices"][0]["finish_reason"],
+        "input_tokens": result["usage"]["prompt_tokens"],
+        "output_tokens": result["usage"]["completion_tokens"],
+        "total_tokens": result["usage"]["total_tokens"],
+        "response_id": result["id"]
+    }
+
+    return evaluation_result
+
+evaluation_result = eva_call_llm(system_prompt, user_prompt)
+print(evaluation_result)
+# Record the actual test elapsed time
+elapsed = time.perf_counter() - start
+print(f"Time taken: {elapsed:.2f} seconds")
