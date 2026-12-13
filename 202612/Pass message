@@ -1,0 +1,29 @@
+result = resp.json()
+
+evaluation_result = {
+    "answer": result["choices"][0]["message"]["content"],
+    "model": result["model"],
+    "finish_reason": result["choices"][0]["finish_reason"],
+    "input_tokens": result["usage"]["prompt_tokens"],
+    "output_tokens": result["usage"]["completion_tokens"],
+    "total_tokens": result["usage"]["total_tokens"],
+    "response_id": result["id"]
+}
+
+print(evaluation_result)
+
+import time
+
+start = time.perf_counter()
+
+resp = requests.post(
+    endpoint,
+    headers=headers,
+    json=data,
+    timeout=120,
+    allow_redirects=False
+)
+
+elapsed = time.perf_counter() - start
+
+print(f"Time taken: {elapsed:.2f} seconds")
