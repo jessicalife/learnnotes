@@ -12,8 +12,6 @@ import requests
 
 import time
 
-start = time.perf_counter()
-
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -26,12 +24,12 @@ LLM_MODE_CONFIG = {
     "deep_thinking": {"model": "gpt-5.6-sol"},
 }
 """
-model = "gpt-5.6-luna"
-safe_max_tokens = 1000
-timeout = 60
+default_model = "gpt-5.6-luna"
+default_safe_max_tokens = 1000
+default_timeout = 60
 gateway_stream = False
-system_prompt = "You are a RAG Evaluator and help review content"
-user_prompt = "What is RAG?"
+default_system_prompt = "You are a RAG Evaluator and help review content"
+#user_prompt = "What is RAG?"
 
 if not base_url or not user_id:
     raise ValueError("Missing required environment variables: AI_GATEWAY_BASE_URL or USER_ID")
@@ -41,18 +39,21 @@ if not base_url or not user_id:
 #print(resp.text)
 
 def eva_call_llm(
-    system_prompt: str,
     user_prompt: str,
-    model: str = model,
-    safe_max_tokens: int = safe_max_tokens,
-    timeout: int = timeout,
+    system_prompt: str = default_system_prompt,
+    model: str = default_model,
+    safe_max_tokens: int = default_safe_max_tokens,
+    timeout: int = default_timeout,
     gateway_stream: bool = gateway_stream,
 ) -> dict:
+    start = time.perf_counter()
+
     endpoint = f"{base_url}/{user_id}/azure/{model.lower()}/chat/completions"
 
     resolved_token = get_jwt_token()
     correlation_id = str(uuid.uuid4())
     usersession_id = hashlib.sha256((user_id or "anon").encode("utf-8")).hexdigest()
+
     headers = {
         "Authorization": f"Bearer {resolved_token}",
         "Content-Type": "application/json",
@@ -82,7 +83,33 @@ def eva_call_llm(
         allow_redirects=False,
     )
 
-    result = resp.json()
+    # Parse the response
+    try:
+        result = resp.json()
+    except ValueError:
+        result = {"error": {"message": resp.text}}
+
+    # Record the actual test elapsed time
+    elapsed = round(time.perf_counter() - start, 2)
+
+    # Handle API errors
+    if not 200 <= resp.status_code < 300 or "error" in result:
+        error = result.get("error", resp.text)
+
+        return {
+            "answer": None,
+            "model": model,
+            "finish_reason": None,
+            "input_tokens": None,
+            "output_tokens": None,
+            "total_tokens": None,
+            "response_id": None,
+            "elapsed_time": elapsed,
+            "status_code": resp.status_code,
+            "error_message": error.get("message", str(error))
+                if isinstance(error, dict) else str(error)
+        }
+
     evaluation_result = {
         "answer": result["choices"][0]["message"]["content"],
         "model": result["model"],
@@ -90,13 +117,15 @@ def eva_call_llm(
         "input_tokens": result["usage"]["prompt_tokens"],
         "output_tokens": result["usage"]["completion_tokens"],
         "total_tokens": result["usage"]["total_tokens"],
-        "response_id": result["id"]
+        "response_id": result["id"],
+        "elapsed_time": elapsed,
+        "status_code": resp.status_code,
+        "error_message": None
     }
 
     return evaluation_result
 
-evaluation_result = eva_call_llm(system_prompt, user_prompt)
-print(evaluation_result)
-# Record the actual test elapsed time
-elapsed = time.perf_counter() - start
-print(f"Time taken: {elapsed:.2f} seconds")
+
+if __name__ == "__main__":
+    evaluation_result = eva_call_llm(user_prompt=user_prompt)
+    print(evaluation_result)
