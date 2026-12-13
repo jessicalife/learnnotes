@@ -4,11 +4,11 @@ import pandas as pd
 import time
 
 # Configuration
-base_dir = Path(r"C:\Jessica\2026\AgenticAI\Agentic_AI\rag_evaluation\Test File\FileSet1")
+base_dir = Path(r"C")
 excel_path = base_dir / "Evaluation_3q.xlsx"
 result_path = base_dir / "Evaluation_results.xlsx"
 pdf_dir = base_dir / "pdf_evidence"
-DEV_URL = "https://app-gia-dev-euw-agentic-ai.azurewebsites.net/"
+DEV_URL = ""
 DOCUMENT_STORE = "testfile1 All agents"
 
 
